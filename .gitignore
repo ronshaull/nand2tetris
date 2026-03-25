@@ -1,0 +1,7 @@
+*.class
+*.log
+*.out
+*.asm
+*.vm.out
+tools/
+nand2tetris/
