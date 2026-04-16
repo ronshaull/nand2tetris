@@ -1,5 +1,5 @@
 class Parser {
-
+    //TODO: implement the code needed for function ,call, return, label, goto, and if goto. should update advance
     private List<String> lines
     private int currentIndex = -1
     private String currentCommand
@@ -10,10 +10,14 @@ class Parser {
         }
 
         try {
-            // Read lines, remove comments and empty lines
             lines = vmFile.readLines()
-                    .collect { it.split("//")[0].trim() } // remove inline comments
-                    .findAll { it }                         // remove empty lines
+                    .collect { line ->
+                        // 1. Remove inline comments safely
+                        int commentIndex = line.indexOf("//")
+                        String cleanLine = (commentIndex != -1) ? line.substring(0, commentIndex) : line
+                        return cleanLine.trim()
+                    }
+                    .findAll { it.length() > 0 } // 2. Keep only non-empty lines
         } catch (IOException e) {
             throw new IOException("Error reading file '${vmFile.path}': ${e.message}", e)
         }
@@ -77,22 +81,28 @@ class Parser {
      */
     String arg1() {
         def type = commandType()
-        /**
-         * notice that just like python we can determine or not the type of an object, if not it will
-         * be determine in runtime, if it is we can get write time type mismatch error.
-         * just like python.
-         */
-        def parts = currentCommand.split("\\s+") as List// the reggex is to ignoring white space between command pars
+        // Using tokenize() makes it easier to handle varying whitespace
+        def parts = currentCommand.tokenize()
 
         switch (type) {
             case CommandType.C_ARITHMETIC:
-                return parts[0] // e.g., "add", "sub", "neg"
+                return parts[0] // e.g., "add"
+
             case CommandType.C_PUSH:
             case CommandType.C_POP:
-                if (parts.size() < 2) throw new IllegalStateException("Missing argument1 in command: '${currentCommand}'")
-                return parts[1]
+            case CommandType.C_LABEL:
+            case CommandType.C_GOTO:
+            case CommandType.C_IF:
+            case CommandType.C_FUNCTION:
+            case CommandType.C_CALL:
+                if (parts.size() < 2) throw new IllegalStateException("Missing arg1 in: $currentCommand")
+                return parts[1] // e.g., "local", "LOOP_LABEL", or "Sys.init"
+
+            case CommandType.C_RETURN:
+                throw new IllegalStateException("arg1 should not be called for return command")
+
             default:
-                throw new IllegalStateException("Unknown command type '${type}'")
+                throw new IllegalStateException("Unknown command type: $type")
         }
     }
 
@@ -102,17 +112,26 @@ class Parser {
      */
     int arg2() {
         def type = commandType()
-        if (!(type in [CommandType.C_PUSH, CommandType.C_POP])) {
-            throw new IllegalStateException("arg2 is only valid for push/pop commands, not '${type}'")
+
+        // Commands that require a second integer argument
+        def validTypes = [
+                CommandType.C_PUSH,
+                CommandType.C_POP,
+                CommandType.C_FUNCTION,
+                CommandType.C_CALL
+        ]
+
+        if (!(type in validTypes)) {
+            throw new IllegalStateException("arg2 is not valid for command type: $type")
         }
 
-        def parts = currentCommand.split("\\s+") as List
-        if (parts.size() < 3) throw new IllegalStateException("Missing argument2 in command: '${currentCommand}'")
+        def parts = currentCommand.tokenize()
+        if (parts.size() < 3) throw new IllegalStateException("Missing arg2 in command: $currentCommand")
 
         try {
             return parts[2] as int
         } catch (NumberFormatException e) {
-            throw new NumberFormatException("arg2 is not a number in command: '${currentCommand}'")
+            throw new NumberFormatException("arg2 is not a valid integer in: $currentCommand")
         }
     }
 }

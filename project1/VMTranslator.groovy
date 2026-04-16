@@ -18,6 +18,8 @@ class VMTranslator {
 
             // Use ONE CodeWriter for all files
             CodeWriter codeWriter = new CodeWriter(outputFile)
+            // THE BOOTSTRAP: Must be the very first thing in the .asm file
+            codeWriter.writeInit()
             /**
              * this is groovy cool syntax, each() function takes one param,
              * of type closure (similar to lambda but bit more powerful)
@@ -90,15 +92,20 @@ class VMTranslator {
             return new File(input, input.name + ".asm")
         }
     }
-
+    /**
+     * the actual function that uses the parser and the codeWriter to understand the command we deal with
+     * and then to translate it to asm using the codewriter writing logics functions.
+     * @param vmFile
+     * @param codeWriter
+     */
     private static void processFile(File vmFile, CodeWriter codeWriter) {
         println "Processing file: ${vmFile.path}"
         Parser parser = new Parser(vmFile)
+// Set the filename for static variable scoping (e.g., File.5)
         codeWriter.setFileName(vmFile.name.replace(".vm", ""))
 
         while (parser.hasMoreCommands()) {
             parser.advance()
-
             CommandType type = parser.commandType()
 
             switch (type) {
@@ -108,6 +115,25 @@ class VMTranslator {
                 case CommandType.C_PUSH:
                 case CommandType.C_POP:
                     codeWriter.writePushPop(type, parser.arg1(), parser.arg2())
+                    break
+                case CommandType.C_LABEL:
+                    codeWriter.writeLabel(parser.arg1())
+                    break
+                case CommandType.C_GOTO:
+                    codeWriter.writeGoto(parser.arg1())
+                    break
+                case CommandType.C_IF:
+                    // Use writeIfGoTo to match your CodeWriter method name
+                    codeWriter.writeIfGoTo(parser.arg1())
+                    break
+                case CommandType.C_FUNCTION:
+                    codeWriter.writeFunction(parser.arg1(), parser.arg2())
+                    break
+                case CommandType.C_CALL:
+                    codeWriter.writeCall(parser.arg1(), parser.arg2())
+                    break
+                case CommandType.C_RETURN:
+                    codeWriter.writeReturn()
                     break
             }
         }
