@@ -145,7 +145,8 @@ class CodeWriter {
     private void popStackToD() {
         //notice that we dont override the value, just moving SP,
         // and putting the value in D, remember SP points to next empty slot.
-        emit("@SP", "AM=M-1", "D=M")
+        emit("@SP", "AM=M-1", "D=M") //in hack the write phase is to the address where
+        // A pointed to at the start of the cycle.
     }
 
     private void pushDToStack() {
