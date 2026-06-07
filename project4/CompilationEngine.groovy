@@ -3,8 +3,10 @@
 class CompilationEngine {
     private JackTokenizer tokenizer
     private PrintWriter writer
-    private int indentLevel = 0
-
+    private String currentClass = ""
+    private String currentFunc = ""
+    private int currClassFields = 0
+    int labelCounter = 0
     //region Ctor
     CompilationEngine(File input, File output) {
         this.tokenizer = new JackTokenizer(input)
@@ -14,10 +16,11 @@ class CompilationEngine {
         try {
             if (tokenizer.hasMoreTokens()) { //we check that file is not empty, and advance to first token.
                 tokenizer.advance()
+                SymbolTable.startClass()
                 CompileClass() //first token in every jack file is always class!
             }
             writer.close()
-        }catch (Exception e){
+        } catch (Exception e) {
             println(e.message)
             println("compilation of ${input.name} was unsuccesfull. check file.")
             throw e
@@ -31,17 +34,17 @@ class CompilationEngine {
      */
 
     void CompileClass() {
+        currClassFields = 0
+        currentClass = ""
+        // we used to write the class token and change indentation, no need for that!!
 
-        writer.println("<class>") // The opening tag
-        indentLevel++
-
-        // write The keyword 'class'
+        // we only check that file start with class, and move on.
         process("class")
 
         // we go by the jack structure, after keyword class should be class name identifier,
         // if not, then its a syntax error.
         if (tokenizer.tokenType() == "IDENTIFIER") {
-            writeTokenXml()
+            this.currentClass = tokenizer.symbol()
             tokenizer.advance()
         } else {
             throw new Exception("Syntax Error: Expected a class name (identifier) but found ${tokenizer.tokenType()}")
@@ -68,40 +71,34 @@ class CompilationEngine {
 
         // The closing curly brace
         process("}")
-
-        indentLevel--
-        printIndent()
-        writer.println("</class>") // The closing tag
+        // that's it!! we compiled a class here!
     }
 
     void CompileClassVarDec() {
         // first we check if there are any var declarations
-        String key = tokenizer.keyWord().toLowerCase()
-        if (!(key == "static" || key == "field")) {
+        String keyword = tokenizer.keyWord()
+        if (!(keyword == "STATIC" || keyword == "FIELD")) {
             return //if not return.
         }
         //here means we got a field or static tokens.
-        printIndent()
-        writer.println("<classVarDec>") //notice that tokens that are not leafs we print with println.
-        indentLevel++
+        process(keyword.toLowerCase())
 
-        // Write 'static' or 'field'
-        writeTokenXml()
+        SymbolTable.Kind kind = SymbolTable.Kind.valueOf(keyword)
+
+        //now for type it should be a keyword or identifier (class type)
+        if (!(tokenizer.tokenType() == "KEYWORD" && tokenizer.keyWord() in ["INT", "VOID", "CHAR", "BOOLEAN"])
+                && !(tokenizer.tokenType() == "IDENTIFIER")) //if its not primitive and not class type.
+            throw new Exception("Expected ${keyword} type, and got ${tokenizer.symbol()}")
+
+        String type = tokenizer.symbol()//type is legal.
         tokenizer.advance()
 
-        // Write Type (Keyword or Identifier)
-        if (tokenizer.tokenType() == "KEYWORD" || tokenizer.tokenType() == "IDENTIFIER") {
-            writeTokenXml()
-            tokenizer.advance()
-        } else {
-            throw new Exception("Expected type in var declaration,got: ${tokenizer.symbol()} ")
-        }
-
         // Handle variable names (The Chain)
+        List<String> names = []
         do {
             // Handle the name
             if (tokenizer.tokenType() == "IDENTIFIER") {
-                writeTokenXml()
+                names << tokenizer.symbol()
                 tokenizer.advance()
             } else {
                 throw new Exception("Expected variable name, got ${tokenizer.symbol()}")
@@ -109,52 +106,53 @@ class CompilationEngine {
 
             // Look ahead: is there a comma?
             if (tokenizer.symbol() == ",") {
-                process(",") // write and advance
+                process(",") //check and advance.
             } else {
                 break // No comma? Exit the do-while
             }
         } while (true)
+        // here we got a list of names all of them are the same kind, and same type, we update symbol table.
+        names.each { name ->
+            SymbolTable.define(name, type, kind)
+        }
 
-        // 5. Finalize the line
+        // we accumulate the number of vars of each class into currClassFields, but only for variables not statics.
+        if (kind == SymbolTable.Kind.FIELD) {
+            currClassFields += names.size()
+        }
+        // Finalize the line
         process(";")
-
-        indentLevel--
-        printIndent()
-        writer.println("</classVarDec>") //end the var dec tree.
     }
 
     void CompileSubroutine() {
-
+        // we reset the subroutine table!
+        SymbolTable.startSubroutine()
+        // we also reset label counter
+        this.labelCounter = 0
+        String function_type = tokenizer.keyWord()
         //first we check like before that the token is actually a subroutine.
-        if (!(tokenizer.keyWord() in ["CONSTRUCTOR", "METHOD", "FUNCTION"]))
+        if (!(function_type in ["CONSTRUCTOR", "METHOD", "FUNCTION"]))
             throw new Exception("illegal routine declaration expected constructor/method/function got ${tokenizer.symbol()}")
-        //we handle the subroutine token.
-        printIndent()
-        writer.println("<subroutineDec>")
-        indentLevel++
-        //now the ctor\function\method tokens
-        writeTokenXml()
+
+        if (function_type == "METHOD") // in case its a method it has first arg as this!
+        {
+            SymbolTable.define("this", this.currentClass, SymbolTable.KIND.ARG)
+        }
+        //we can just advance if token is one of the above.
         tokenizer.advance()
+
         //now we handle return type
         //we must check it that way due to short circuiting, if keyword() throws an exception
         // we dont check the second part ot the condition.
-        if (tokenizer.tokenType() == "KEYWORD" && tokenizer.keyWord() in ["INT", "VOID", "CHAR", "BOOLEAN"])
-        {
-            writeTokenXml()
-            tokenizer.advance()
-        } else if (tokenizer.tokenType() == "IDENTIFIER") {
-            writeTokenXml()
-            tokenizer.advance()
-        } else {
+        if (!(tokenizer.tokenType() == "KEYWORD" && tokenizer.keyWord() in ["INT", "VOID", "CHAR", "BOOLEAN"]) &&
+                !(tokenizer.tokenType() == "IDENTIFIER")) {
             throw new Exception("Syntax Error: Expected a return type (void, int, etc., or a class name) it is: ${tokenizer.symbol()}")
         }
+        tokenizer.advance()
+
         //now function name.
-        if (tokenizer.tokenType() != "IDENTIFIER")
-            throw new Exception("illegal function name : ${tokenizer.symbol()}")
-        else {
-            writeTokenXml()
-            tokenizer.advance()
-        }
+        this.currentFunc = tokenizer.identifier()
+        tokenizer.advance()
         //open "("
         process("(")
         //handle param list.
@@ -167,174 +165,166 @@ class CompilationEngine {
         //now ")"
         process(")")
         //now we handle subroutine body, i'v come to know the { } tokens are inside the <subroutineBody>
-        CompileSubroutineBody()
-        //at last we close the subroutineDec xml
-        indentLevel--
-        printIndent()
-        writer.println("</subroutineDec>")
+        CompileSubroutineBody(function_type)
     }
 
     void CompileParameterList() {
-
-        printIndent()
-        writer.println("<parameterList>")
-        indentLevel++
+        //no vm code is generated only updating the subroutine symbol table.
 
         if (tokenizer.symbol() != ")") {
 
             // first parameter
-            compileType()
-
-            writeTokenXml() // varName
+            String type = compileType()
+            tokenizer.advance()
+            //now param name
+            if (tokenizer.tokenType() != "IDENTIFIER")
+                throw new Exception("illegal param name: ${tokenizer.symbol()}")
+            SymbolTable.define(tokenizer.symbol(), type, SymbolTable.KIND.ARG)
             tokenizer.advance()
 
-            // more parameters
+            // more parameters?
             while (tokenizer.symbol() == ",") {
                 process(",") // writes + advance
-
-                compileType()
-
-                writeTokenXml() // varName
+                type = compileType()
+                tokenizer.advance()
+                if (tokenizer.tokenType() != "IDENTIFIER")
+                    throw new Exception("illegal param name: ${tokenizer.symbol()}")
+                SymbolTable.define(tokenizer.symbol(), type, SymbolTable.KIND.ARG)
                 tokenizer.advance()
             }
         }
 
-        indentLevel--
-        printIndent()
-        writer.println("</parameterList>")
     }
-    //this is a helper for param list.
-    void compileType() {
-        if ((tokenizer.tokenType() == "KEYWORD" && tokenizer.symbol() in ["int","char","boolean"]) ||
-                tokenizer.tokenType() == "IDENTIFIER")
-        {
-            writeTokenXml()
-            tokenizer.advance()
+    /**
+     * this a helper for param list, we just check for legal param type and return it.
+     * exception if not legal.
+     * @return
+     */
+    String compileType() {
+        if ((tokenizer.tokenType() == "KEYWORD" && tokenizer.symbol() in ["int", "char", "boolean"]) ||
+                tokenizer.tokenType() == "IDENTIFIER") {
+            return tokenizer.symbol()
         } else {
-            throw new Exception("illegal type: ${tokenizer.symbol()}")
+            throw new Exception("illegal param type: ${tokenizer.symbol()}")
         }
     }
 
-    void CompileSubroutineBody(){
-        printIndent()
-        writer.println("<subroutineBody>")
-        indentLevel++
+    void CompileSubroutineBody(String function_type) {
         //now opening "{"
         process("{")
         // In Jack, all 'var' lines must come before any logic.
         while (tokenizer.keyWord() == "VAR") {
             CompileVarDec()
         }
+
+        //here we can actually write some VM code, for declaration of the function.
+        writer.println("function ${this.currentClass}.${this.currentFunc} ${SymbolTable.varCount(SymbolTable.KIND.VAR)}")
+
+        //we have to check for the type of function, if its a Ctor we need to allocate memory for the instance.
+        if (function_type == "CONSTRUCTOR") {
+            writer.println("push constant ${currClassFields}")
+            writer.println("call Memory.alloc 1")
+            writer.println("pop pointer 0")
+        }
+        if (function_type == "METHOD") {
+            writer.println("push argument 0\n" +
+                    "pop pointer 0") // we anchor first argument to this pointer
+        }
         //now handle statements
         CompileStatements()
         //now closing "}"
         process("}")
-        //end
-        indentLevel--
-        printIndent()
-        writer.println("</subroutineBody>")
-
     }
 
     void CompileVarDec() {
-        printIndent()
-        writer.println("<varDec>")
-        indentLevel++
-
         //every var declaration must start with var so
         process("var")
         //then type
-        if ((tokenizer.tokenType() == "KEYWORD" && tokenizer.keyWord() in ["INT", "CHAR", "BOOLEAN"])||
-                tokenizer.tokenType() == "IDENTIFIER") {
-            writeTokenXml()
-            tokenizer.advance()
-            //then name.
-            do {
+        String type = compileType()
+        tokenizer.advance()
+        //then name.
+        do {
             if (!(tokenizer.tokenType() == "IDENTIFIER"))
                 throw new Exception("illegal varibale name : ${tokenizer.symbol()}")
             else {
-                writeTokenXml()
+                SymbolTable.define(tokenizer.symbol(), type, SymbolTable.KIND.VAR)
                 tokenizer.advance()
-                if(tokenizer.symbol()!=",")
+                if (tokenizer.symbol() != ",")
                     break
                 else
                     process(",")
             }
-            }while(true)
-            process(";")
-        }
-        indentLevel--
-        printIndent()
-        writer.println("</varDec>")
+        } while (true)
+        process(";")
     }
 
     void CompileStatements() {
-        printIndent()
-        writer.println("<statements>")
-        indentLevel++
-
         // We loop until we hit the '}' that closes the subroutine body
         while (tokenizer.symbol() != "}") {
             String key = tokenizer.keyWord()
 
             switch (key) {
-                case "LET":    CompileLet(); break
-                case "IF":     CompileIf(); break
-                case "WHILE":  CompileWhile(); break
-                case "DO":     CompileDo(); break
+                case "LET": CompileLet(); break
+                case "IF": CompileIf(); break
+                case "WHILE": CompileWhile(); break
+                case "DO": CompileDo(); break
                 case "RETURN": CompileReturn(); break
                 default:
                     // If it's not one of these, something is wrong!
                     throw new Exception("Expected statement, got: " + key)
             }
         }
-
-        indentLevel--
-        printIndent()
-        writer.println("</statements>")
     }
 
     void CompileLet() {
+        /**
+         * in complete compiler order of operations in let statement is different between regular variable
+         * and array, in regular variable, we first calculate the right hand and then pop into the variable.
+         * in array. we first calculate the array base + index, save it in that, and then calculate right hand and then
+         * pop into that 0
+         */
         //letStatement 'let' varName ('[' expression ']')? '=' expression ';'
-        printIndent()
-        writer.println("<letStatement>")
-        indentLevel++
-
         process("let")
-
-        // The variable name
-        if (!(tokenizer.tokenType() == "IDENTIFIER"))
-        {
-           throw new Exception("illegal var name in let statment : ${tokenizer.symbol()}")
-        }
-        writeTokenXml()
+        //here we need to check symbol table we collect varibale name, kind
+        String name = tokenizer.identifier() //this will make sure it is identifier, and return the symbol.
+        List<Object> result = SymbolTable.resolve(name)
+        if (result == null)
+            throw new Exception("varible not found: ${name}")
         tokenizer.advance()
-
-        // a var can have an expression (optional) inside an array braces
+        //in case it is an array
         if (tokenizer.symbol() == "[") {
             process("[")
+            // push array base to stack
+            writer.println("push ${SymbolTable.translate[result[SymbolTable.KIND]]} ${result[SymbolTable.INDEX]}")
+            // evaluate index, we do it by compile the expression, which leave the index on top of the stack.
             CompileExpression()
             process("]")
+            //add base+index
+            writer.println("add")
+            // must have equals sign
+            process("=")
+            //evaluate right hand side
+            CompileExpression()
+            //now we write the right hand side into the base+index
+            writer.println("pop temp 0") //save right hand side temoporarly
+            writer.println("pop pointer 1") //pop base+index into that
+            writer.println("push temp 0") //push RHS into stack
+            writer.println("pop that 0") //write it into place!
+            process(";")
+        } else {
+            // must have equals sign
+            process("=")
+
+            // The right-hand side expression , that is a must expression.
+            CompileExpression()
+            //now write it into place, expression value here is on top of the stack.
+            writer.println("pop ${SymbolTable.translate[result[SymbolTable.KIND]]} ${result[SymbolTable.INDEX]}")
+            process(";")
         }
-
-        // must have equals sign
-        process("=")
-
-        // The right-hand side expression , that is a must expression.
-        CompileExpression()
-
-        process(";")
-
-        indentLevel--
-        printIndent()
-        writer.println("</letStatement>")
     }
 
     void CompileDo() {
-        //doStatement 'do' subroutineCall ';'
-        printIndent()
-        writer.println("<doStatement>")
-        indentLevel++
+        //doStatement 'do' subroutineCall ';
 
         //first we must have a "do"
         process("do")
@@ -342,116 +332,166 @@ class CompilationEngine {
         /*then the function name
           here is a tricky part, function call can have 2 formats, 1. only the function name (function is
           in the same class) 2. className.function_name (if we call another class function.)
+          or obj.func_name
           we must address both
+          NOTICE: in case of function name, or varName.function_name, we  need nARGS+1!!
          */
 
         //we process first identifier any way.
-        if (tokenizer.tokenType() == "IDENTIFIER") {
-            writeTokenXml()
-            tokenizer.advance()
-        } else {
-            throw new Exception("Expected subroutine, class, or variable name.")
-        }
+        String name = tokenizer.identifier() //returns the symbol if identifier else error.
+        tokenizer.advance()
         //then we check for . symbol.
         if (tokenizer.symbol() == ".") {
             process(".") //if its there, we process it and move on to function name.
 
             // After the dot, we MUST have the subroutine name
             if (tokenizer.tokenType() == "IDENTIFIER") {
-                writeTokenXml()
+                String subroutineName = tokenizer.symbol()
                 tokenizer.advance()
+                //we need to check if name is class name or varname.
+                if (SymbolTable.resolve(name) == null)//no entry in table, its className
+                {
+                    //here we handle the (expr); part of the calling
+                    process("(")
+                    // parameter list handle, this is an expression
+                    int nARGS = CompileExpressionList()  // this will push all args to stack.
+                    process(")")
+                    writer.println("call ${name}.${subroutineName} ${nARGS}")
+                    writer.println("pop temp 0") //do always discard of return value!
+                    process(";")
+                    return
+                } else {
+                    // obj.method()
+                    List<Object> result = SymbolTable.resolve(name)
+                    //push this as first arg.
+                    writer.println("push ${SymbolTable.translate[result[SymbolTable.KIND]]} ${result[SymbolTable.INDEX]}")
+                    process("(")
+                    int nARGS = CompileExpressionList()
+                    process(")")
+                    writer.println("call ${result[SymbolTable.TYPE]}.${subroutineName} ${nARGS + 1}")
+                    writer.println("pop temp 0")
+                    return
+                }
             } else {
                 throw new Exception("Expected subroutine name after '.'")
             }
         }
-        //here we handle the (expr); part of the calling
+        //in case there is no . its a local function, we call it with current class name.
         process("(")
+        writer.println("push pointer 0") //we push this
         // parameter list handle, this is an expression
-        CompileExpressionList()
+        int nARGS = CompileExpressionList()
         process(")")
+        writer.println("call ${this.currentClass}.${name} ${nARGS + 1}")
+        writer.println("pop temp 0") //discard of return value.
         process(";")
-        indentLevel--
-        printIndent()
-        writer.println("</doStatement>")
     }
 
     void CompileWhile() {
         //whileStatement 'while' '(' expression ')' '{' statment '}'
-        printIndent()
-        writer.println("<whileStatement>")
-        indentLevel++
 
         process("while")
+        writer.println("label ${this.currentClass}.${this.currentFunc}\$while_start.${this.labelCounter}")
         process("(")
         CompileExpression()
+        writer.println("not")
         process(")")
+        writer.println("if-goto ${this.currentClass}.${this.currentFunc}\$while_end.${this.labelCounter}")
+        //fall through if condition is true!
         process("{")
         CompileStatements()
         process("}")
-
-        indentLevel--
-        printIndent()
-        writer.println("</whileStatement>")
+        //jump back to top of the while statement
+        writer.println("goto ${this.currentClass}.${this.currentFunc}\$while_start.${this.labelCounter}")
+        writer.println("label ${this.currentClass}.${this.currentFunc}\$while_end.${this.labelCounter}")
+        this.labelCounter++ //increment for next use.
     }
 
     void CompileReturn() {
         //ReturnStatment 'return' expression? ';'
-        printIndent()
-        writer.println("<returnStatement>")
-        indentLevel++
         process("return")
         //here we say, if its  not ';' its an expression.
         if (tokenizer.symbol() != ";") {
             CompileExpression()
         }
+        else
+            writer.println("push constant 0") //void case we return 0
+        writer.println("return")
         process(";")
-        indentLevel--
-        printIndent()
-        writer.println("</returnStatement>")
     }
 
     void CompileIf() {
         //ifStatement 'if' '(' expression ')' '{' statements '}'
-        printIndent()
-        writer.println("<ifStatement>")
-        indentLevel++
-
         process("if")
         process("(")
         CompileExpression()
         process(")")
+        writer.println("not")
+        writer.println("if-goto ${this.currentClass}.${this.currentFunc}\$if_false.${this.labelCounter}")
         process("{")
         CompileStatements()
         process("}")
 
         // Handle the optional 'else' block
         if (tokenizer.tokenType() == "KEYWORD" && tokenizer.keyWord() == "ELSE") {
+            writer.println("goto ${this.currentClass}.${this.currentFunc}\$if_end.${this.labelCounter}")
+            writer.println("label ${this.currentClass}.${this.currentFunc}\$if_false.${this.labelCounter}")
             process("else")
             process("{")
             CompileStatements()
             process("}")
+            writer.println("label ${this.currentClass}.${this.currentFunc}\$if_end.${this.labelCounter}")
         }
-
-        indentLevel--
-        printIndent()
-        writer.println("</ifStatement>")
+        else{ //no else statement
+            writer.println("label ${this.currentClass}.${this.currentFunc}\$if_false.${this.labelCounter}")
+        }
+        this.labelCounter++
     }
 
     void CompileExpression() {
-        printIndent()
-        writer.println("<expression>")
-        indentLevel++
         //expression term (op term)*
         CompileTerm()
 
-        while(tokenizer.tokenType() == "SYMBOL" && tokenizer.symbol() in ["+","-","*","/","&","|","<",">","="])
-        {
-            process(tokenizer.symbol())
+        while (tokenizer.tokenType() == "SYMBOL" && tokenizer.symbol() in ["+", "-", "*", "/", "&", "|", "<", ">", "="]) {
+            String op = tokenizer.symbol()
+            process(op)
             CompileTerm()
+
+            //here we do a switch case for the operation after both terms on the stack.
+            switch (op) {
+                case "+":
+                    writer.println("add")
+                    break
+                case "-":
+                    writer.println("sub")
+                    break
+                case "*":
+                    // Multiplication is handled by the OS Math library
+                    writer.println("call Math.multiply 2")
+                    break
+                case "/":
+                    // Division is handled by the OS Math library
+                    writer.println("call Math.divide 2")
+                    break
+                case "&":
+                    writer.println("and")
+                    break
+                case "|":
+                    writer.println("or")
+                    break
+                case "<":
+                    writer.println("lt")
+                    break
+                case ">":
+                    writer.println("gt")
+                    break
+                case "=":
+                    writer.println("eq")
+                    break
+                default:
+                    throw new Exception("Unknown operator: " + op)
+            }
         }
-        indentLevel--
-        printIndent()
-        writer.println("</expression>")
     }
     /**
      * compiling a term and expression are unique, since they can call each other recursively.
@@ -459,41 +499,55 @@ class CompilationEngine {
      * (expression), unaryOp.
      * we need to handle each one.
      */
-    void CompileTerm(){
-    //first we wrap it with the term tag
-        printIndent()
-        writer.println("<term>")
-        indentLevel++
-
+    void CompileTerm() {
         String type = tokenizer.tokenType()
-        switch(type){
+        switch (type) {
             case "STRING_CONST":
+                String val = tokenizer.symbol()
+                //in complete compiler we cant  treat string like int! we need to use some other logic
+                //we first create a string object.
+                writer.println("push constant ${val.length()}")
+                writer.println("call String.new 1")
+                val.each { ch ->
+                    writer.println("push constant ${(int) ch}") // we push every char into stack by ascii value.
+                    writer.println("call String.appendChar 2")
+                }
+                tokenizer.advance() //we advance to next token.
+                break
             case "INT_CONST":
-                writeTokenXml()
+                writer.println("push constant ${tokenizer.intVal()}")
                 tokenizer.advance()
                 break
             case "KEYWORD":
                 if (!(tokenizer.symbol() in ["true", "false", "null", "this"]))
                     throw new Exception("illegal term! : ${tokenizer.symbol()}")
-                writeTokenXml()
+                if (tokenizer.symbol() in ["false", "null"])
+                    writer.println("push constant 0") // both represented with 0
+                else if (tokenizer.symbol() == "true") {
+                    writer.println("push constant 0")
+                    writer.println("not")
+                } else //its "this"
+                    writer.println("push pointer 0")
                 tokenizer.advance()
                 break
             case "SYMBOL":
-                if (tokenizer.symbol() == "(")
-                    {process("(")
+                if (tokenizer.symbol() == "(") {
+                    process("(")
                     CompileExpression()
                     process(")")
-                    break}
-                if(tokenizer.symbol() == "-")
-                {
-                    process("-")
-                    CompileTerm()
                     break
                 }
-                if(tokenizer.symbol() == "~") //jack bitwise NOT.
+                if (tokenizer.symbol() == "-") {
+                    process("-")
+                    CompileTerm()
+                    writer.println("neg")
+                    break
+                }
+                if (tokenizer.symbol() == "~") //jack bitwise NOT.
                 {
                     process("~")
                     CompileTerm()
+                    writer.println("not")
                     break
                 }
                 throw new Exception("illegal term structure. : ${tokenizer.symbol()}")
@@ -503,67 +557,89 @@ class CompilationEngine {
                 it can be either routingName() or class.routineName().
                 so we need to determine, and pick the right route.
                  */
-                String lookaheadValue=tokenizer.valueLookAhead()
-                switch (lookaheadValue){
+                String lookaheadValue = tokenizer.valueLookAhead()
+                String name = tokenizer.identifier() //this is the current token name.
+                switch (lookaheadValue) {
                     case "[":
-                        writeTokenXml()
                         tokenizer.advance()
                         process("[")
-                        CompileExpression()
+                        //here we add array base address to the expr value.
+                        List<Object> resolve = SymbolTable.resolve(name)
+                        writer.println("push ${SymbolTable.translate[resolve[SymbolTable.KIND]]} ${resolve[SymbolTable.INDEX]}")
+                        CompileExpression() //this will resolve with expr value on top of the stack and the arr base.
                         process("]")
+                        writer.println("add") // we add array base and index.
+                        writer.println("pop pointer 1") //now "that" pointer points to arr[expr]
+                        writer.println("push that 0") //we push arr[expr] VALUE to the top of the stack.
+                        // remember that "that" is a segment , so we push the value that that 0 points to.
                         break
                     case "(":
-                        writeTokenXml()
                         tokenizer.advance()
                         process("(")
-                        CompileExpressionList() //for routine params
+                        writer.println("push pointer 0") //its a method call, so we must push current object as first arg.
+                        int nARGS = CompileExpressionList() //for routine params
                         process(")")
+                        writer.println("call ${this.currentClass}.${name} ${nARGS + 1}")
                         break
                     case ".":
-                        writeTokenXml()
                         tokenizer.advance()
                         process(".")
-                        if (tokenizer.tokenType() != "IDENTIFIER") //for routine name.
-                            throw new Exception("illegal routine name : ${tokenizer.symbol()}")
-                        writeTokenXml()
+                        String routineName = tokenizer.identifier()
                         tokenizer.advance()
-                        process("(")
-                        CompileExpressionList() //for routine params
-                        process(")")
+                        int nARGS = 0
+                        List<Object> result = SymbolTable.resolve(name)
+                        if (result == null) {
+                            //its a class name, static call, no need to push object as first argument.
+                            process("(")
+                            nARGS = CompileExpressionList()
+                            process(")")
+                            writer.println("call ${name}.${routineName} ${nARGS}")
+                        } else {
+                            // its a var name, push it as first argument (this).
+                            writer.println("push ${SymbolTable.translate[result[SymbolTable.KIND]]} ${result[SymbolTable.INDEX]}")
+                            process("(")
+                            nARGS = CompileExpressionList()
+                            process(")")
+                            writer.println("call ${result[SymbolTable.TYPE]}.${routineName} ${nARGS + 1}")
+                        }
                         break
                     default:
                         //in case its just varName, we write it and continue.
-                        writeTokenXml()
+                        List<Object> resolve = SymbolTable.resolve(name)
+                        if (resolve != null) {
+                            String segment = SymbolTable.translate[resolve[SymbolTable.KIND]]
+                            int index = (int) resolve[SymbolTable.INDEX]
+                            writer.println("push $segment $index") // another way to handle string:)
+                        }
                         tokenizer.advance()
                 }
         }
-        indentLevel--
-        printIndent()
-        writer.println("</term>")
     }
-
-    void CompileExpressionList() {
-        //expressionList (expression (',' expression)*)?   meaning 0 or more expression separated by ,
-        printIndent()
-        writer.println("<expressionList>")
-        indentLevel++
-
-        // Check if the list is empty (is the next token a closing parenthesis?)
+    /**
+     * in full compiler, this function will push
+     * @return
+     */
+    int CompileExpressionList() {
+        /**expressionList (expression (',' expression)*)?   meaning 0 or more expression separated by ,
+         this will only be used in function args, so we go over each arg (which is an expression)
+         and push it to the stack.
+         notice that we dont push anything here, because compile expression already does, inside compile term.
+         **/
+        int nARGS = 0 //we must count the number of args!
+        //Check if the list is empty (is the next token a closing parenthesis?)
         if (tokenizer.symbol() != ")") {
 
             //Compile the first expression
             CompileExpression()
-
+            nARGS += 1
             // While there is a comma, we know another expression must follows
             while (tokenizer.symbol() == ",") {
                 process(",")       // Writes <symbol> , </symbol> and advances
                 CompileExpression()
+                nARGS += 1
             }
         }
-
-        indentLevel--
-        printIndent()
-        writer.println("</expressionList>")
+        return nARGS
     }
     //endregion
     //region Helper functions
@@ -588,40 +664,13 @@ class CompilationEngine {
 
         // Now compare the VALUE
         if (actual == expectedValue) {
-            //if its equal then its good and we can write it to xml file.
-            writeTokenXml()
+            //here we used to write the token xml but now, we only checks for correctness.
             if (tokenizer.hasMoreTokens()) { //then we advance and return.
                 tokenizer.advance()
             }
         } else {
             throw new Exception("Syntax Error: Expected '${expectedValue}' but found '${actual}'")
         }
-    }
-    /**
-     * this function writes the token to the xxx.xml output file, notice we use printIndent() before we write the token.
-     */
-    private void writeTokenXml() {
-        String type = tokenizer.tokenType()
-        String tag = ""
-        String value = ""
-
-        switch (type) {
-            case "KEYWORD": tag = "keyword"; value = tokenizer.keyWord().toLowerCase(); break
-            case "SYMBOL": tag = "symbol"; value = XmlUtils.escape(tokenizer.symbol()); break
-            case "IDENTIFIER": tag = "identifier"; value = tokenizer.identifier(); break
-            case "INT_CONST": tag = "integerConstant"; value = tokenizer.intVal().toString(); break
-            case "STRING_CONST": tag = "stringConstant"; value = tokenizer.stringVal(); break
-        }
-
-        printIndent() // Indent the line
-        writer.println("<${tag}> ${value} </${tag}>")
-    }
-    /**
-     * this function helps us with the indentations, printing it just before we write each new token.
-     */
-    private void printIndent() {
-        // Multiplying a string by an integer is a nice Groovy shortcut
-        writer.print("  " * indentLevel)
     }
     //endregion
 }

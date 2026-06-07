@@ -58,6 +58,7 @@ class TokenizerTest {
                     value = tokenizer.identifier()
                     break
                 case "INT_CONST":
+
                     tag = "integerConstant"
                     value = tokenizer.intVal().toString()
                     break

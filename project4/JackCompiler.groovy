@@ -1,4 +1,8 @@
-class JackAnalyzer {
+/**
+ * JackCompiler.groovy
+ * Full compiler: .jack → .vm, then passes output to VMTranslator.
+ */
+class JackCompiler {
 
     static void main(String[] args) {
         try {
@@ -10,34 +14,37 @@ class JackAnalyzer {
                 return
             }
 
-            /**
-             * Unlike VMTranslator, we don't have a single CodeWriter here.
-             * Each .jack file produces its own independent .xml file.
-             */
             boolean hadError = false
 
             jackFiles.each { File jackFile ->
                 try {
                     processFile(jackFile)
                 } catch (Exception e) {
-                    println "Error analyzing file '${jackFile.path}': ${e.message}"
+                    println "Error compiling file '${jackFile.path}': ${e.message}"
                     hadError = true
                 }
             }
 
             if (hadError) {
-                println "Analysis finished with errors."
-            } else {
-                println "Analysis completed successfully."
+                println "Compilation finished with errors."
+                return
             }
+
+            println "Compilation completed successfully."
+
+            // pass compiled output to VMTranslator
+            File vmInput = inputPath.isDirectory() ? inputPath : inputPath.parentFile
+            println "Running VMTranslator on: ${vmInput.path}"
+            VMTranslator.main([vmInput.path] as String[])
+
         } catch (Exception e) {
-            println("An error occurred: ${e.message}")
+            println "An error occurred: ${e.message}"
         }
     }
 
     private static File validateArgs(String[] args) {
         if (args.length != 1) {
-            throw new IllegalArgumentException("Wrong number of arguments>")
+            throw new IllegalArgumentException("Wrong number of arguments")
         }
         File input = new File(args[0])
         if (!input.exists()) {
@@ -59,19 +66,9 @@ class JackAnalyzer {
         }
     }
 
-    /**
-     * This replaces 'processFile' from your VMTranslator.
-     * It handles the setup for a single Jack file and its specific XML output.
-     */
     private static void processFile(File jackFile) {
-        // Create output file: MyClass.jack -> MyClass.xml
-        File outputFile = new File(jackFile.parentFile, jackFile.name.replace(".jack", "My.xml"))
-        println "Analyzing: ${jackFile.name} -> ${outputFile.name}"
-
-        /**
-         * Your CompilationEngine already handles the Tokenizer and the Writing logic.
-         * Simply initializing it triggers the recursive descent (CompileClass).
-         */
+        File outputFile = new File(jackFile.parentFile, jackFile.name.replace(".jack", ".vm"))
+        println "Compiling: ${jackFile.name} -> ${outputFile.name}"
         new CompilationEngine(jackFile, outputFile)
     }
 }

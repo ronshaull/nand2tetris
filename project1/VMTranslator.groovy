@@ -101,7 +101,7 @@ class VMTranslator {
     private static void processFile(File vmFile, CodeWriter codeWriter) {
         println "Processing file: ${vmFile.path}"
         Parser parser = new Parser(vmFile)
-// Set the filename for static variable scoping (e.g., File.5)
+        // Set the filename for static variable scoping (e.g., File.5)
         codeWriter.setFileName(vmFile.name.replace(".vm", ""))
 
         while (parser.hasMoreCommands()) {
