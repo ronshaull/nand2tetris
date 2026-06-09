@@ -136,7 +136,7 @@ class CompilationEngine {
 
         if (function_type == "METHOD") // in case its a method it has first arg as this!
         {
-            SymbolTable.define("this", this.currentClass, SymbolTable.KIND.ARG)
+            SymbolTable.define("this", this.currentClass, SymbolTable.Kind.ARG)
         }
         //we can just advance if token is one of the above.
         tokenizer.advance()
@@ -179,7 +179,7 @@ class CompilationEngine {
             //now param name
             if (tokenizer.tokenType() != "IDENTIFIER")
                 throw new Exception("illegal param name: ${tokenizer.symbol()}")
-            SymbolTable.define(tokenizer.symbol(), type, SymbolTable.KIND.ARG)
+            SymbolTable.define(tokenizer.symbol(), type, SymbolTable.Kind.ARG)
             tokenizer.advance()
 
             // more parameters?
@@ -189,7 +189,7 @@ class CompilationEngine {
                 tokenizer.advance()
                 if (tokenizer.tokenType() != "IDENTIFIER")
                     throw new Exception("illegal param name: ${tokenizer.symbol()}")
-                SymbolTable.define(tokenizer.symbol(), type, SymbolTable.KIND.ARG)
+                SymbolTable.define(tokenizer.symbol(), type, SymbolTable.Kind.ARG)
                 tokenizer.advance()
             }
         }
@@ -213,12 +213,11 @@ class CompilationEngine {
         //now opening "{"
         process("{")
         // In Jack, all 'var' lines must come before any logic.
-        while (tokenizer.keyWord() == "VAR") {
+        while (tokenizer.tokenType() == "KEYWORD" && tokenizer.keyWord() == "VAR") {
             CompileVarDec()
         }
-
         //here we can actually write some VM code, for declaration of the function.
-        writer.println("function ${this.currentClass}.${this.currentFunc} ${SymbolTable.varCount(SymbolTable.KIND.VAR)}")
+        writer.println("function ${this.currentClass}.${this.currentFunc} ${SymbolTable.varCountFunc(SymbolTable.Kind.VAR)}")
 
         //we have to check for the type of function, if its a Ctor we need to allocate memory for the instance.
         if (function_type == "CONSTRUCTOR") {
@@ -247,7 +246,7 @@ class CompilationEngine {
             if (!(tokenizer.tokenType() == "IDENTIFIER"))
                 throw new Exception("illegal varibale name : ${tokenizer.symbol()}")
             else {
-                SymbolTable.define(tokenizer.symbol(), type, SymbolTable.KIND.VAR)
+                SymbolTable.define(tokenizer.symbol(), type, SymbolTable.Kind.VAR)
                 tokenizer.advance()
                 if (tokenizer.symbol() != ",")
                     break
@@ -368,6 +367,7 @@ class CompilationEngine {
                     process("(")
                     int nARGS = CompileExpressionList()
                     process(")")
+                    process(";")
                     writer.println("call ${result[SymbolTable.TYPE]}.${subroutineName} ${nARGS + 1}")
                     writer.println("pop temp 0")
                     return

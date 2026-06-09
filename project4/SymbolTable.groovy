@@ -90,7 +90,7 @@ class SymbolTable {
      * @param kind - that we want to know the amount of.
      * @return current index of specific type.
      */
-    static int varCount(Kind kind) {
+    static int varCountFunc(Kind kind) {
         switch (kind) {
             case Kind.STATIC: return staticCount
             case Kind.FIELD:  return fieldCount

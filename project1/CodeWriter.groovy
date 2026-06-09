@@ -159,14 +159,15 @@ class CodeWriter {
      */
     void writeLabel(String label) {
         // Convention: functionName$label
-        emit("(${currentFunctionName}\$${label})")
+        // we had to fix this function in complete compiler due to double function name.
+        emit("($label)")
     }
     /**
      * Writes assembly code that effects the goto command.
      */
     void writeGoto(String label) {
         // Unconditional jump to the label
-        emit("@${currentFunctionName}\$${label}", "0;JMP")
+        emit("@${label}", "0;JMP")
     }
     /**
      * Writes assembly code that effects the if-goto command.
@@ -174,7 +175,7 @@ class CodeWriter {
     void writeIfGoTo(String label) {
         // Pop the top value: if it's NOT zero, jump
         popStackToD()
-        emit("@${currentFunctionName}\$${label}", "D;JNE")
+        emit("@${label}", "D;JNE")
     }
     /**
      * Writes assembly code that effects the return command.
