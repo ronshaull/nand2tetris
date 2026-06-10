@@ -1,0 +1,30 @@
+hello
+this is a helper file for you to test my project 10 (targil 4)
+
+1.first: in order to run a test on the tokenizer i made you a class called TokenizerTest, by running it it will create a
+xxxT_mine.xml file for each file you give it (in case of success), reason it is _mine.xml is because the official
+test file are already xxxT.xml and i dont want to override them.
+in order to run it, make sure you have groovy installed (it runs on jvm) and run the following command:
+groovy .\TokenizerTest.groovy <path-to-jack-file-or-directory>    //if you run on windows.
+
+Examples:
+groovy .\TokenizerTest.groovy .\Main.jack
+groovy .\TokenizerTest.groovy .\Square\
+
+2. in order to run the full project (only analysis for now) you can do it by running the JackAnalyzer main function by
+using the following command:
+groovy .\JackAnalyzer <path-to-jack-file-or-directory>
+
+here also we make the output file like this: xxxmy.xml
+(again the xxx.xml already taken by project test files)
+
+we can change that later easily if we want to.
+
+3. i ask gpt to create for me 2 .jack file, to test furthermore my project10, you can see them by Test.jack and
+BadTest.jack, and their xml.
+
+4. if there any problem with files you can check git in this url:
+https://github.com/ronshaull/nand2tetris/tree/project4
+notice the branch is project4
+
+thank you!!

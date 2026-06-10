@@ -1,0 +1,55 @@
+class BadTest {
+
+    field int x y z;          // missing commas
+    static int counter        // missing semicolon
+
+    constructor BadTest new(int a int b) {   // missing comma in parameter list
+        let x = a
+        let y = b;                           // missing semicolon above
+        return this;
+    }
+
+    method void brokenMethod(int a, int b {  // missing ')'
+        var int i sum;                       // missing comma
+
+        let i = 0;
+
+        while i < 10 {                      // missing '(' and ')'
+            let arr[i] = i * 2;
+            let i = i + 1
+        }                                   // missing semicolon above
+
+        if (i > 5)
+            let x = 10;                     // missing { }
+
+        else {                              // 'else' without proper if block
+            let x = 0;
+        }
+
+        do Output.printInt(5,);             // trailing comma in expression list
+        do Output.printInt(;                // broken expression list
+
+        return                              // missing semicolon
+    }
+
+    function int badExpression(int a, int b) {
+        var int result;
+
+        let result = (a + b * (a - );       // incomplete expression
+        let result = a + * b;               // invalid operator usage
+
+        return result
+    }
+
+    method void badTerms() {
+        var int x;
+
+        let x = ;                           // missing expression
+        let x = (5 + 3;                     // missing ')'
+        let x = 5 + );                      // unexpected ')'
+
+        do UnknownFunction(5);              // syntactically OK, but useful test
+
+        return;
+    }
+}

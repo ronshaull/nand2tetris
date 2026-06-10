@@ -1,0 +1,78 @@
+class Test {
+
+    field int x, y, z;
+    field Array arr;
+    static int counter;
+
+    constructor Test new(int a, int b, int c) {
+        let x = a;
+        let y = b;
+        let z = c;
+        let arr = Array.new(10);
+        let counter = counter + 1;
+        return this;
+    }
+
+    method void setValues(int a, int b) {
+        var int i, sum;
+
+        let x = a;
+        let y = b;
+        let sum = x + y;
+
+        if (sum > 10) {
+            let z = sum;
+        } else {
+            let z = 0;
+        }
+
+        let i = 0;
+        while (i < 10) {
+            let arr[i] = i * 2;
+            let i = i + 1;
+        }
+
+        do Output.printInt(sum);
+        return;
+    }
+
+    function void testCalls() {
+        var int a;
+
+        let a = 5;
+        do setValues(a, a + 1);          // method call
+        do Output.printInt(a);           // class call
+        do Output.printInt();            // empty expression list
+
+        return;
+    }
+
+    function int complexExpression(int a, int b) {
+        var int result;
+
+        let result = (a + b) * (a - b) / 2;
+        let result = result + (-a);      // unary minus
+        let result = result + (~b);      // unary not
+
+        if ((a < b) & (b < 100)) {
+            let result = result + 1;
+        }
+
+        return result;
+    }
+
+    method void keywordTest() {
+        var boolean flag;
+
+        let flag = true;
+        if (flag) {
+            let flag = false;
+        }
+
+        if (this = null) {   // not meaningful, but syntactically valid
+            let x = 0;
+        }
+
+        return;
+    }
+}
